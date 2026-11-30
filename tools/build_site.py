@@ -340,6 +340,9 @@ written.append(doc_page('privacy.html', 'Privacy policy', f'Privacy policy for t
   <p>You can sign in with Apple, Google or email to save the places you have been and your trip plans. We then store your email address or sign-in ID and the places and plans you save, so they are there on your other devices. We do not sell this information.</p>
   <h2>Travel partners and booking links</h2>
   <p>When you tap to check flights, hotels or tours, you leave the app or this website and go to a partner site (for example Aviasales, Trip.com, Agoda, Klook or GetYourGuide) through our partner network, Travelpayouts. That site's own privacy policy applies there. Some of these links are affiliate links: we may earn a small commission at no extra cost to you. Partner sites may use cookies to know the booking came from us. We do not see your payment details.</p>
+  <h2>Weather</h2>
+  <p>Weather comes from Apple Weather. Once a day we download the forecast for every city in the app and publish it on this website, and the app downloads that file. Nothing about you or your trip is sent to Apple.</p>
+
   <h2>Ads</h2>
   <p>The free version of the app may show ads from an ad network such as Google AdMob. The ad network may use a device advertising ID to show and measure ads. You can limit ad tracking in your phone's settings. Pro removes ads once that feature is available.</p>
   <h2>Purchases</h2>
