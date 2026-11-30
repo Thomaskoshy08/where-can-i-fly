@@ -57,13 +57,27 @@ WMO = {
 }
 
 
+def private_key(text):
+    """The .p8 key as PEM, however it was pasted into the secret: with or
+    without the BEGIN/END lines, on one line, with literal \\n, or with
+    Windows line endings."""
+    import re
+    body = text.replace('\\n', '\n')
+    body = re.sub(r'-----(BEGIN|END)[A-Z ]*-----', '', body)
+    body = re.sub(r'[^A-Za-z0-9+/=]', '', body)
+    if not body:
+        sys.exit('WEATHERKIT_KEY is empty: paste the whole .p8 file text into the secret.')
+    lines = [body[i:i + 64] for i in range(0, len(body), 64)]
+    return '-----BEGIN PRIVATE KEY-----\n' + '\n'.join(lines) + '\n-----END PRIVATE KEY-----\n'
+
+
 def token():
     team = os.environ['WEATHERKIT_TEAM_ID']
     service = os.environ['WEATHERKIT_SERVICE_ID']
     now = int(time.time())
     return jwt.encode(
         {'iss': team, 'iat': now, 'exp': now + 3600 * 6, 'sub': service},
-        os.environ['WEATHERKIT_KEY'],
+        private_key(os.environ['WEATHERKIT_KEY']),
         algorithm='ES256',
         headers={'kid': os.environ['WEATHERKIT_KEY_ID'], 'id': f'{team}.{service}'},
     )
