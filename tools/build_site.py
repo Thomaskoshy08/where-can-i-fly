@@ -36,13 +36,16 @@ FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox
            "%3Cpath d='M14 40h36M22 34l26-12c3-1 5 2 2 4L30 38' stroke='%23fff' stroke-width='4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
 
 
+NOINDEX = '\n<meta name="robots" content="noindex">'
+
+
 def contact_href():
     if SITE.get('contactEmail'):
         return 'mailto:' + SITE['contactEmail']
     return SITE['contactForm']
 
 
-def page(path, title, description, body, depth=0, home=False, up=None):
+def page(path, title, description, body, depth=0, home=False, up=None, noindex=False):
     """Wrap a page body in the shared head, header and footer and write it."""
     up = '../' * depth if up is None else up
     full_title = f'{NAME} · {SITE["tagline"]}' if home else f'{title} · {NAME}'
@@ -54,7 +57,7 @@ def page(path, title, description, body, depth=0, home=False, up=None):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(full_title)}</title>
 <meta name="description" content="{e(description)}">
-<link rel="canonical" href="{e(canonical)}">
+<link rel="canonical" href="{e(canonical)}">{NOINDEX if noindex else ''}
 <meta property="og:title" content="{e(title if not home else NAME)}">
 <meta property="og:description" content="{e(description)}">
 <meta property="og:type" content="website">
@@ -338,6 +341,8 @@ written.append(doc_page('privacy.html', 'Privacy policy', f'Privacy policy for t
   <p>You can explore destinations, prices, visa information and city guides without signing up. Your choices, such as departure city, passport, dates, budget and vibes, stay on your device.</p>
   <h2>If you create an account</h2>
   <p>You can sign in with Apple, Google or email to save the places you have been and your trip plans. We then store your email address or sign-in ID and the places and plans you save, so they are there on your other devices. We do not sell this information.</p>
+  <h2>Sharing and group votes</h2>
+  <p>When you share a place or your shortlist, the places are written into the link itself, so they are not stored on our servers. When you start a group vote, we store the trip name, the places in it and the votes: the name each person typed and the place they picked, plus a random ID that lets a phone or browser change its own vote. Anyone with the vote link can see the names and votes, so only share it with your group. Votes are kept by our database provider, Supabase. To have a vote deleted, <a href="contact.html">contact us</a> with its link.</p>
   <h2>Travel partners and booking links</h2>
   <p>When you tap to check flights, hotels or tours, you leave the app or this website and go to a partner site (for example Aviasales, Trip.com, Agoda, Klook or GetYourGuide) through our partner network, Travelpayouts. That site's own privacy policy applies there. Some of these links are affiliate links: we may earn a small commission at no extra cost to you. Partner sites may use cookies to know the booking came from us. We do not see your payment details.</p>
   <h2>Weather</h2>
@@ -380,6 +385,28 @@ written.append(doc_page('terms.html', 'Terms of use', f'Terms of use for the {NA
   <p>We may update the app and these terms. If we change the terms, we will update the date at the top of this page.</p>
   <h2>Contact</h2>
   <p>Questions? <a href="contact.html">Contact us</a>. See also our <a href="privacy.html">privacy policy</a>.</p>'''))
+
+# ---------------------------------------------------------------- share + vote pages
+# Opened from links people send from the app. Not listed in the sitemap.
+guide_slugs = {(g['name'].lower(), g['country'].lower()): g['slug'] for g in guides}
+SHARE_JS = (ROOT / 'src' / 'share.js').read_text(encoding='utf-8')
+SHARE_CSS = (ROOT / 'src' / 'share.css').read_text(encoding='utf-8')
+share_config = json.dumps({
+    'guides': {f'{n}|{c}': sl for (n, c), sl in guide_slugs.items()},
+    'supabaseUrl': SITE.get('supabaseUrl', ''),
+    'supabaseKey': SITE.get('supabaseAnonKey', ''),
+    'name': NAME,
+}, ensure_ascii=False, separators=(',', ':'))
+for kind, title, desc in [
+    ('share', 'Places to fly to', f'A shortlist of getaways, shared from the {NAME} app.'),
+    ('vote', 'Where should we go?', f'Vote on where your group flies next. Made with {NAME}.'),
+]:
+    page(f'{kind}.html', title, desc, f'''<main class="wrap sv" id="sv" data-kind="{kind}">
+  <noscript><p>Turn on JavaScript to see the places.</p></noscript>
+</main>
+<style>{SHARE_CSS}</style>
+<script>window.SV={share_config};</script>
+<script>{SHARE_JS}</script>''', noindex=True)
 
 page('404.html', 'Page not found', 'This page does not exist.',
      f'<main class="wrap doc"><h1>Page not found</h1><p>That page has moved or never existed. Try the <a href="{BASE}/">home page</a> or our <a href="{BASE}/guides/">travel guides</a>.</p></main>',
