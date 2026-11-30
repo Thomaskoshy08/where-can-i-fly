@@ -1,6 +1,6 @@
-# Where Can I Fly website
+# Getawhere website (formerly Where Can I Fly)
 
-Website for the Where Can I Fly app: landing page, 361 free city travel guides, About, Contact, Privacy and Terms.
+Website for the Getawhere app: landing page, 361 free city travel guides, About, Contact, Privacy and Terms.
 
 Live site: https://thomaskoshy08.github.io/where-can-i-fly/
 
