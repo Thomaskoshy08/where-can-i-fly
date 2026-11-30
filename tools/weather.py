@@ -221,7 +221,13 @@ def main():
     global TOKEN
     TOKEN = token()
     SITE.mkdir(parents=True, exist_ok=True)
-    raw = json.loads(urllib.request.urlopen(PLACES_URL, timeout=60).read())['places']
+    # The app's fares job copies places.json here every day; the app's own
+    # repository is private, so the raw URL is only a fallback.
+    local = ROOT / 'data' / 'places.json'
+    if local.exists():
+        raw = json.loads(local.read_text())['places']
+    else:
+        raw = json.loads(urllib.request.urlopen(PLACES_URL, timeout=60).read())['places']
     tf = TimezoneFinder()
     places = []
     for pid, p in sorted(raw.items()):
