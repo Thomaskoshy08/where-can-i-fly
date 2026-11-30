@@ -42,6 +42,10 @@ jobs:
         run: pip install 'pyjwt[crypto]==2.10.1' 'timezonefinder==6.5.9'
 
       - name: Fetch weather
+        # Until the WeatherKit secrets are set this step fails. Carry on, so
+        # the rest of the website (guides, share and vote pages) still
+        # publishes; the app simply shows no forecast without weather.json.
+        continue-on-error: true
         env:
           WEATHERKIT_KEY: ${{ secrets.WEATHERKIT_KEY }}
           WEATHERKIT_KEY_ID: ${{ secrets.WEATHERKIT_KEY_ID }}
