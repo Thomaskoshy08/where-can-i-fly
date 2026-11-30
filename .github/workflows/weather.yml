@@ -63,8 +63,8 @@ jobs:
         run: |
           # Everything in the repository except its tooling, so new pages
           # (guides, sitemap...) are published without editing this list.
-          rsync -a --exclude .git --exclude .github --exclude tools --exclude src --exclude _site --exclude data ./ _site/
-          cp data/climate.json _site/data/
+          # data/ goes too (guides.json, climate.json), next to weather.json.
+          rsync -a --exclude .git --exclude .github --exclude tools --exclude src --exclude _site ./ _site/
           touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@v3
