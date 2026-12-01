@@ -17,8 +17,7 @@ img{display:block;max-width:100%;height:auto}
 .nav{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:saturate(180%) blur(16px);-webkit-backdrop-filter:saturate(180%) blur(16px);border-bottom:1px solid var(--line)}
 .nav-in{display:flex;align-items:center;justify-content:space-between;height:60px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;text-decoration:none;letter-spacing:-.01em}
-.logo{width:32px;height:32px;border-radius:9px;background:var(--text);display:grid;place-items:center}
-.logo svg{width:20px;height:20px;fill:none;stroke:var(--bg);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.logo{width:32px;height:32px;border-radius:9px;display:block;flex:none}
 .links{display:flex;gap:24px;font-size:15px}
 .links a{text-decoration:none;color:var(--muted)}
 .links a:hover{color:var(--text)}
