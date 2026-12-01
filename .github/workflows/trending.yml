@@ -1,0 +1,55 @@
+# Every week, find what's trending in each city from Wikipedia page views
+# (tools/trending.py) and publish it as data/app/v1/trending.json, which the
+# app downloads for "Trending there now" on city pages. Free, no key needed.
+# Takes about half an hour (about 3,000 small requests, spaced out).
+#
+# On a pull request that changes the script, it runs on a few cities only
+# and prints what it found, so the change can be checked before merging.
+name: Weekly trending spots
+
+on:
+  schedule:
+    # 18:00 UTC Sunday (02:00 Monday in Singapore).
+    - cron: '0 18 * * 0'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/trending.py'
+      - '.github/workflows/trending.yml'
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  trending:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Try it on a few cities
+        if: github.event_name == 'pull_request'
+        run: python3 tools/trending.py --sample bkk,nrt,lhr,dps,sin,icn,cdg,dxb,del,hkt
+
+      - name: Find this week's trending spots
+        if: github.event_name != 'pull_request'
+        run: python3 tools/trending.py
+
+      - name: Save and publish
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add data/app/v1/trending.json data/trending_centres.json
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -q -m "Weekly trending spots"
+          for i in 1 2 3; do git push -q && break || { sleep 10; git pull -q --rebase; }; done
+          # A push by this job doesn't start the website job, so start it.
+          gh workflow run weather.yml

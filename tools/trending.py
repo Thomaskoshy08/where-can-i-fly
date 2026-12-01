@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Finds what's trending in every city the app flies to, from Wikipedia.
+
+    python3 tools/trending.py                  # every place, writes the file
+    python3 tools/trending.py --sample bkk,lhr # a few places, prints only
+
+TikTok and Instagram don't let apps read what is trending, so this uses the
+next best open signal: how many people read each place's Wikipedia page.
+For every city it looks at the sights within 10 km of the centre (museums,
+temples, markets, parks, beaches...), counts their page views over the last
+30 days, gives a boost to the ones that are rising against the 30 days
+before, and keeps the top three. Names in the app's other languages come
+from Wikidata. Wikipedia text and data are free to use (CC BY-SA / CC0).
+
+Reads data/places.json (the app's places, pushed here by the app
+repository) and writes data/app/v1/trending.json, which the app downloads:
+
+    {"checked": "2026-12-07", "source": ..., "places": {"bkk": ["Wat Arun", ...]},
+     "labels": {"ja": {"Wat Arun": "ワット・アルン"}, ...}}
+
+City centres are looked up once and kept in data/trending_centres.json
+(place coordinates in places.json are the airport's). Places with fewer
+than two good sights are left out, and the app shows the guide's own list.
+Uses only the Python standard library.
+"""
+import json
+import math
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PLACES = ROOT / 'data' / 'places.json'
+CENTRES = ROOT / 'data' / 'trending_centres.json'
+OUT = ROOT / 'data' / 'app' / 'v1' / 'trending.json'
+
+WIKI = 'https://en.wikipedia.org/w/api.php'
+WIKIDATA = 'https://www.wikidata.org/w/api.php'
+# Wikimedia asks automated clients to say who they are.
+AGENT = 'GetawhereTrending/1.0 (https://thomaskoshy08.github.io/where-can-i-fly/; weekly job)'
+
+# The app's languages (lib/l10n.dart) and their Wikidata codes, best first.
+LANGUAGES = {
+    'zh_Hans': ['zh-hans', 'zh-cn', 'zh'], 'zh_Hant': ['zh-hant', 'zh-tw', 'zh-hk'],
+    'hi': ['hi'], 'id': ['id'], 'ms': ['ms'], 'vi': ['vi'], 'th': ['th'], 'ja': ['ja'], 'ko': ['ko'],
+    'es': ['es'], 'fr': ['fr'], 'de': ['de'], 'it': ['it'], 'pt': ['pt'], 'ru': ['ru'], 'ar': ['ar'],
+    'tr': ['tr'], 'nl': ['nl'], 'sv': ['sv'], 'nb': ['nb', 'no'], 'da': ['da'], 'fi': ['fi'],
+    'pl': ['pl'], 'ur': ['ur'], 'bn': ['bn'], 'he': ['he'],
+}
+
+# A sight is kept when its short Wikipedia description has one of these
+# words, and none of the words in SKIP.
+KEEP = re.compile(
+    r'\b(museum|gallery|temple|shrine|pagoda|mosque|church|cathedral|basilica|monastery|palace|castle|fort|'
+    r'fortress|citadel|tower|observation|skyscraper|market|bazaar|souk|mall|shopping|park|garden|zoo|aquarium|'
+    r'beach|island|bay|lake|waterfall|falls|mountain|hill|volcano|cave|canyon|gorge|river|viewpoint|monument|'
+    r'memorial|statue|landmark|square|plaza|bridge|gate|street|promenade|boardwalk|pier|harbour|harbor|'
+    r'old town|historic|heritage|ruins|archaeological|amusement|theme park|water park|resort|stadium|arena|'
+    r'theatre|theater|opera|concert hall|attraction|national park|reserve|sanctuary|lighthouse|wharf|quarter)\b',
+    re.I,
+)
+SKIP = re.compile(
+    r'\b(station|airport|railway|metro|subway|line|school|university|college|hospital|company|embassy|'
+    r'district|neighbo(u)?rhood|ward|suburb|village|town in|city in|municipality|constituency|electoral|'
+    r'road|highway|expressway|motorway|bus|interchange|office|ministry|headquarters|bank|corporation|'
+    r'football club|team|band|album|song|film|novel|person|politician|footballer|disambiguation|'
+    r'cemetery|prison|power station|factory|military|air base|parish)\b',
+    re.I,
+)
+
+
+def get(url, params, tries=5):
+    params = {**params, 'format': 'json', 'formatversion': '2', 'maxlag': '5'}
+    req = urllib.request.Request(url + '?' + urllib.parse.urlencode(params), headers={'User-Agent': AGENT})
+    for i in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = json.loads(r.read().decode('utf-8'))
+            if data.get('error', {}).get('code') == 'maxlag':
+                raise OSError('maxlag')
+            return data
+        except Exception as e:  # network blips, 429, maxlag
+            if i == tries - 1:
+                print(f'  gave up on {params.get("titles") or params.get("ggscoord") or params.get("ids")}: {e}')
+                return {}
+            time.sleep(5 * (i + 1))
+    return {}
+
+
+def km(a, b):
+    lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+def centre(place):
+    """The city centre from its Wikipedia page, or the airport if not found."""
+    airport = (place['lat'], place['lon'])
+    for title in (place['name'], f"{place['name']}, {place['country']}"):
+        data = get(WIKI, {'action': 'query', 'titles': title, 'redirects': '1', 'prop': 'coordinates|pageprops',
+                          'ppprop': 'disambiguation'})
+        for page in data.get('query', {}).get('pages', []):
+            c = (page.get('coordinates') or [None])[0]
+            if c and 'disambiguation' not in page.get('pageprops', {}) and km(airport, (c['lat'], c['lon'])) < 80:
+                return [round(c['lat'], 4), round(c['lon'], 4)]
+    return [place['lat'], place['lon']]
+
+
+def candidates(place, at):
+    """Sights near [at]: title -> (description, wikidata id, daily views)."""
+    params = {
+        'action': 'query', 'generator': 'geosearch', 'ggscoord': f'{at[0]}|{at[1]}', 'ggsradius': '10000',
+        'ggslimit': '50', 'ggsnamespace': '0', 'prop': 'description|pageviews|pageprops',
+        'ppprop': 'wikibase_item|disambiguation', 'pvipdays': '60',
+    }
+    found = {}
+    for _ in range(10):
+        data = get(WIKI, params)
+        for page in data.get('query', {}).get('pages', []):
+            t = page['title']
+            old = found.get(t, ('', '', {}))
+            views = {**old[2], **(page.get('pageviews') or {})}
+            found[t] = (page.get('description') or old[0], page.get('pageprops', {}).get('wikibase_item') or old[1], views)
+        if 'continue' not in data:
+            break
+        params = {**params, **data['continue']}
+    city = place['name'].lower()
+    keep = {}
+    for t, (desc, qid, views) in found.items():
+        if not desc or not qid or t.lower() == city or SKIP.search(desc) or not KEEP.search(desc + ' ' + t):
+            continue
+        keep[t] = (desc, qid, views)
+    return keep
+
+
+def score(views):
+    days = sorted(views)
+    counts = [views[d] or 0 for d in days]
+    recent, before = sum(counts[-30:]), sum(counts[:-30])
+    if recent < 300:
+        return 0
+    rising = max(0.5, min(3.0, (recent + 200) / (before + 200)))
+    return recent * rising
+
+
+def label(title):
+    """"Wat Arun (Bangkok)" -> "Wat Arun"."""
+    return re.sub(r'\s*\([^)]*\)$', '', title)
+
+
+def labels_for(qids):
+    """Wikidata id -> {app language: name}."""
+    out = {}
+    wanted = sorted({c for codes in LANGUAGES.values() for c in codes})
+    qids = list(qids)
+    for i in range(0, len(qids), 50):
+        data = get(WIKIDATA, {'action': 'wbgetentities', 'ids': '|'.join(qids[i:i + 50]), 'props': 'labels',
+                              'languages': '|'.join(wanted)})
+        for qid, entity in data.get('entities', {}).items():
+            names = {k: v['value'] for k, v in entity.get('labels', {}).items()}
+            out[qid] = {}
+            for lang, codes in LANGUAGES.items():
+                name = next((names[c] for c in codes if c in names), None)
+                if name:
+                    out[qid][lang] = name
+        time.sleep(0.5)
+    return out
+
+
+def main():
+    sample = None
+    if '--sample' in sys.argv:
+        sample = sys.argv[sys.argv.index('--sample') + 1].split(',')
+    places = json.loads(PLACES.read_text(encoding='utf-8'))['places']
+    centres = json.loads(CENTRES.read_text(encoding='utf-8')) if CENTRES.exists() else {}
+    ids = sample or sorted(places)
+    trending, picked_qids = {}, {}
+    for n, pid in enumerate(ids, 1):
+        place = places.get(pid)
+        if not place:
+            print(f'{pid}: not a place')
+            continue
+        if pid not in centres:
+            centres[pid] = centre(place)
+        ranked = sorted(
+            ((score(v), t, qid) for t, (_, qid, v) in candidates(place, centres[pid]).items()),
+            reverse=True,
+        )
+        top = [(t, qid) for s, t, qid in ranked if s > 0][:3]
+        if len(top) >= 2:
+            trending[pid] = [label(t) for t, _ in top]
+            for t, qid in top:
+                picked_qids[label(t)] = qid
+        if sample or n % 100 == 0:
+            print(f'{n}/{len(ids)} {pid} {place["name"]}: {trending.get(pid, "too few sights, guide list stays")}')
+        time.sleep(0.2)
+
+    names = labels_for(set(picked_qids.values()))
+    labels = {}
+    for english, qid in picked_qids.items():
+        for lang, name in names.get(qid, {}).items():
+            if name != english:
+                labels.setdefault(lang, {})[english] = name
+    if sample:
+        for lang in ('ja', 'zh_Hans', 'th'):
+            print(lang, dict(list(labels.get(lang, {}).items())[:6]))
+        return
+    if len(trending) < len(places) * 0.3:
+        sys.exit(f'Only {len(trending)} of {len(places)} places have trending sights, which looks wrong. '
+                 'Kept the previous file.')
+    CENTRES.write_text(json.dumps(centres, sort_keys=True, separators=(',', ':')) + '\n', encoding='utf-8')
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps({
+        'checked': date.today().isoformat(),
+        'source': 'Wikipedia page views of sights within 10 km, last 30 days, rising ones first (tools/trending.py)',
+        'places': dict(sorted(trending.items())),
+        'labels': {k: dict(sorted(v.items())) for k, v in sorted(labels.items())},
+    }, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+    print(f'{len(trending)} of {len(places)} places have trending sights.')
+
+
+if __name__ == '__main__':
+    main()
