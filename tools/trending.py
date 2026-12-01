@@ -111,31 +111,48 @@ def centre(place):
     return [place['lat'], place['lon']]
 
 
-def candidates(place, at):
-    """Sights near [at]: title -> (description, wikidata id, daily views)."""
-    params = {
-        'action': 'query', 'generator': 'geosearch', 'ggscoord': f'{at[0]}|{at[1]}', 'ggsradius': '10000',
-        'ggslimit': '500', 'ggsnamespace': '0', 'prop': 'description|pageviews|pageprops',
-        'ppprop': 'wikibase_item|disambiguation', 'pvipdays': '60',
-    }
-    found = {}
-    for _ in range(40):
+def query_all(params, rounds=20):
+    """Every page of a query, following "continue"."""
+    pages = {}
+    for _ in range(rounds):
         data = get(WIKI, params)
         for page in data.get('query', {}).get('pages', []):
-            t = page['title']
-            old = found.get(t, ('', '', {}))
-            views = {**old[2], **(page.get('pageviews') or {})}
-            found[t] = (page.get('description') or old[0], page.get('pageprops', {}).get('wikibase_item') or old[1], views)
+            old = pages.setdefault(page['title'], {})
+            for k, v in page.items():
+                if k == 'pageviews':
+                    old['pageviews'] = {**old.get('pageviews', {}), **(v or {})}
+                elif v:
+                    old[k] = v
         if 'continue' not in data:
             break
         params = {**params, **data['continue']}
+    return pages
+
+
+def candidates(place, at):
+    """Sights near [at]: title -> (description, wikidata id, daily views)."""
+    # First the 500 nearest pages and what they are (two or three requests),
+    # then page views for the sights among them only.
+    near = query_all({
+        'action': 'query', 'generator': 'geosearch', 'ggscoord': f'{at[0]}|{at[1]}', 'ggsradius': '10000',
+        'ggslimit': '500', 'ggsnamespace': '0', 'prop': 'description|pageprops',
+        'ppprop': 'wikibase_item|disambiguation',
+    })
     city = place['name'].lower()
-    keep = {}
-    for t, (desc, qid, views) in found.items():
+    sights = {}
+    for t, page in near.items():
+        desc = page.get('description', '')
+        qid = page.get('pageprops', {}).get('wikibase_item')
         if not desc or not qid or t.lower() == city or SKIP.search(desc) or not KEEP.search(desc + ' ' + t):
             continue
-        keep[t] = (desc, qid, views)
-    return keep
+        sights[t] = (desc, qid)
+    titles = list(sights)
+    views = {}
+    for i in range(0, len(titles), 50):
+        got = query_all({'action': 'query', 'titles': '|'.join(titles[i:i + 50]), 'prop': 'pageviews',
+                         'pvipdays': '60'})
+        views.update({t: p.get('pageviews', {}) for t, p in got.items()})
+    return {t: (d, q, views.get(t, {})) for t, (d, q) in sights.items()}
 
 
 def score(views):
