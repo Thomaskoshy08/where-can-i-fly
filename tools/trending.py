@@ -166,8 +166,8 @@ def score(views):
 
 
 def label(title):
-    """"Wat Arun (Bangkok)" -> "Wat Arun"."""
-    return re.sub(r'\s*\([^)]*\)$', '', title)
+    """"Wat Arun (Bangkok)" or "Jama Masjid, Delhi" -> "Wat Arun", "Jama Masjid"."""
+    return re.sub(r'(\s*\([^)]*\)|,\s[^,]+)$', '', title)
 
 
 def labels_for(qids):
