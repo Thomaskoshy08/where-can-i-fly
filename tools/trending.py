@@ -6,7 +6,7 @@
 
 TikTok and Instagram don't let apps read what is trending, so this uses the
 next best open signal: how many people read each place's Wikipedia page.
-For every city it looks at the sights within 10 km of the centre (museums,
+For every city it looks at the sights within 10 km (the 500 nearest pages) of the centre (museums,
 temples, markets, parks, beaches...), counts their page views over the last
 30 days, gives a boost to the ones that are rising against the 30 days
 before, and keeps the top three. Names in the app's other languages come
@@ -68,7 +68,8 @@ SKIP = re.compile(
     r'district|neighbo(u)?rhood|ward|suburb|village|town in|city in|municipality|constituency|electoral|'
     r'road|highway|expressway|motorway|bus|interchange|office|ministry|headquarters|bank|corporation|'
     r'football club|team|band|album|song|film|novel|person|politician|footballer|disambiguation|'
-    r'cemetery|prison|power station|factory|military|air base|parish)\b',
+    r'cemetery|prison|power station|factory|military|air base|parish|apartment|residential|condominium|'
+    r'housing|office building|commercial building|mixed-use)\b',
     re.I,
 )
 
@@ -114,11 +115,11 @@ def candidates(place, at):
     """Sights near [at]: title -> (description, wikidata id, daily views)."""
     params = {
         'action': 'query', 'generator': 'geosearch', 'ggscoord': f'{at[0]}|{at[1]}', 'ggsradius': '10000',
-        'ggslimit': '50', 'ggsnamespace': '0', 'prop': 'description|pageviews|pageprops',
+        'ggslimit': '500', 'ggsnamespace': '0', 'prop': 'description|pageviews|pageprops',
         'ppprop': 'wikibase_item|disambiguation', 'pvipdays': '60',
     }
     found = {}
-    for _ in range(10):
+    for _ in range(40):
         data = get(WIKI, params)
         for page in data.get('query', {}).get('pages', []):
             t = page['title']
