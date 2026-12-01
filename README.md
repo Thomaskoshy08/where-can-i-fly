@@ -23,4 +23,5 @@ The pages are plain HTML made by one script. Don't edit the generated `.html` fi
 3. Set `"url"` in `site.json` to `https://yourdomain.com`, run the build, and merge. This writes the `CNAME` file.
 4. In GitHub: Settings > Pages > Custom domain, enter the domain, Save, and tick "Enforce HTTPS" once it's offered.
 5. Update the website address in Travelpayouts.
+- `data/fares.json`, `data/currencies.json` and `data/places.json`: today's fares, exchange rates and places, pushed here every day by the app repository's fares job (it needs the `WEBSITE_TOKEN` secret there). The app downloads `fares.json` for fresh prices and price alerts; `tools/weather.py` reads `places.json`.
 - `tools/weather.py` and `.github/workflows/weather.yml`: once a day, fetch the 10-day forecast for every place from Apple WeatherKit and publish the site with `data/weather.json` (forecast) and `data/climate.json` (usual weather per month, committed), which the app downloads. This job publishes the site, so Settings > Pages > Source must be "GitHub Actions". It needs the secrets `WEATHERKIT_KEY`, `WEATHERKIT_KEY_ID`, `WEATHERKIT_TEAM_ID` and `WEATHERKIT_SERVICE_ID`.
