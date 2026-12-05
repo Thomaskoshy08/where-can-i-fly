@@ -335,9 +335,11 @@ written.append(doc_page('contact.html', 'Contact', f'How to contact {NAME}.', f'
 written.append(doc_page('privacy.html', 'Privacy policy', f'Privacy policy for the {NAME} app and website.', f'''
   <p>{e(NAME)} ("we", "the app") helps you find places to fly to by budget, travel style and passport. We collect as little as we can. This policy covers the app and this website.</p>
   <h2>What you can use without an account</h2>
-  <p>You can explore destinations, prices, visa information and city guides without signing up. Your choices, such as departure city, passport, dates, budget and vibes, stay on your device.</p>
+  <p>You can use the whole app without signing up. Your choices, such as departure city, passport, budget, vibes, saved places and places you have been, then stay only on your device. If you delete the app or change phones, they are gone.</p>
   <h2>If you create an account</h2>
-  <p>You can sign in with Apple, Google or email to save the places you have been and your trip plans. We then store your email address or sign-in ID and the places and plans you save, so they are there on your other devices. We do not sell this information.</p>
+  <p>An account is optional. You sign in with your email address: we email you a one-time code, and there is no password. (Sign in with Apple and Google may be added later.) With an account we store your email address and a copy of what you keep in the app, so it comes back on a new phone or after you reinstall: your saved places, the places you have been, your departure airport and passport, your filters and language, your price alerts and the group votes you started or joined. Pro is not stored with your account; it comes from your App Store or Google Play purchase. Accounts are kept by our database provider, Supabase, in Japan, and each person can only reach their own data. We do not sell this information.</p>
+  <h2>Marketing emails</h2>
+  <p>We only send you travel deals and app news by email if you tick the box for it when you sign in, or turn on "Travel deals by email" in Settings. It is off unless you choose it, and it is separate from your account. You can turn it off at any time in Settings, or with the unsubscribe link in any of these emails. We may use an email service to send them, which receives only your email address for that purpose.</p>
   <h2>Sharing and group votes</h2>
   <p>When you share a place or your shortlist, the places are written into the link itself, so they are not stored on our servers. When you start a group vote, we store the trip name, the places in it and the votes: the name each person typed and the place they picked, plus a random ID that lets a phone or browser change its own vote. Anyone with the vote link can see the names and votes, so only share it with your group. Votes are kept by our database provider, Supabase. To have a vote deleted, <a href="contact.html">contact us</a> with its link.</p>
   <h2>Visa reports</h2>
@@ -348,7 +350,7 @@ written.append(doc_page('privacy.html', 'Privacy policy', f'Privacy policy for t
   <p>Weather comes from Apple Weather. Once a day we download the forecast for every city in the app and publish it on this website, and the app downloads that file. Nothing about you or your trip is sent to Apple.</p>
 
   <h2>Ads</h2>
-  <p>The free version of the app may show ads from an ad network such as Google AdMob. The ad network may use a device advertising ID to show and measure ads. You can limit ad tracking in your phone's settings. Pro removes ads once that feature is available.</p>
+  <p>The free version of the app may show ads from an ad network such as Google AdMob. The ad network may use a device advertising ID to show and measure ads. You can limit ad tracking in your phone's settings. Pro removes ads.</p>
   <h2>Purchases</h2>
   <p>Pro is bought through the App Store or Google Play. Apple or Google handle the payment, and we only receive confirmation that you have Pro.</p>
   <h2>Crash and usage data</h2>
@@ -358,7 +360,9 @@ written.append(doc_page('privacy.html', 'Privacy policy', f'Privacy policy for t
   <h2>Your choices</h2>
   <ul>
     <li>You can use the app without an account.</li>
-    <li>You can delete your account and saved data at any time in the app, or by contacting us.</li>
+    <li>You can delete your account and everything stored with it at any time in the app (Settings, then Delete account), or by contacting us. The places on your phone stay there until you delete the app or tap Start again.</li>
+    <li>You can sign out at any time. Your data stays on the phone and in your account.</li>
+    <li>You can stop marketing emails at any time.</li>
     <li>You can ask us what data we hold about you.</li>
   </ul>
   <h2>Children</h2>
