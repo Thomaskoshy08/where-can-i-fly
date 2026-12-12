@@ -15,6 +15,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      weather:
+        description: 'Fetch the weather again (uses WeatherKit calls)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -41,7 +46,29 @@ jobs:
       - name: Install
         run: pip install 'pyjwt[crypto]==2.10.1' 'timezonefinder==6.5.9'
 
+      # The site is also published whenever it changes (fares 4 times a
+      # day, app data, guides). Those runs keep the weather already online
+      # instead of calling WeatherKit again: each fetch is about 2,700 calls
+      # plus up to 25,000 for climate, and the free allowance is 500,000 a
+      # month. Only the daily scheduled run (or a manual run with "Fetch the
+      # weather again") fetches, or any run when none is online yet.
+      - name: Keep the weather already online
+        id: reuse
+        if: github.event_name != 'schedule' && !inputs.weather
+        run: |
+          mkdir -p _site/data
+          base=https://thomaskoshy08.github.io/where-can-i-fly/data
+          if curl -sfL "$base/weather.json" -o _site/data/weather.json; then
+            for f in apple-weather.json apple-weather-light.png apple-weather-dark.png; do
+              curl -sfL "$base/$f" -o "_site/data/$f" || rm -f "_site/data/$f"
+            done
+            echo "kept=true" >> "$GITHUB_OUTPUT"
+          else
+            rm -f _site/data/weather.json
+          fi
+
       - name: Fetch weather
+        if: steps.reuse.outputs.kept != 'true'
         # Until the WeatherKit secrets are set this step fails. Carry on, so
         # the rest of the website (guides, share and vote pages) still
         # publishes; the app simply shows no forecast without weather.json.
