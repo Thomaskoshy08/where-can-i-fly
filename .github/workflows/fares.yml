@@ -1,0 +1,73 @@
+# Four times a day, fetch the cheapest fares (one way and real round trips,
+# with their dates) from every departure airport and publish them as
+# data/fares.json, which the app downloads (it checks at most every 3 hours).
+#
+# The script is tools/fares/update_fares.py, a copy of the app repository's
+# tools/update_fares.py that its "Publish app data" job keeps in step: edit it
+# there, never here. It runs here because this repository is public, so its
+# GitHub Actions minutes are free (a run takes about half an hour).
+#
+# Needs the repository secret TRAVELPAYOUTS_TOKEN (Settings > Secrets and
+# variables > Actions > New repository secret), the same token as in the app
+# repository. Until it is set, the app repository's daily job still fetches
+# fares once a day, as before.
+name: Fares 4 times a day
+
+on:
+  schedule:
+    # 00:07, 06:07, 12:07 and 18:07 UTC: 8 am, 2 pm, 8 pm and 2 am in Singapore.
+    - cron: '7 0,6,12,18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: fares
+  cancel-in-progress: false
+
+jobs:
+  fares:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Fetch fares
+        env:
+          TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
+          FARES_ROUTES: data/app/v1/routes.json
+          FARES_OUT: data/fares.json
+          FARES_NO_RATES: '1'
+        run: |
+          if [ -z "$TRAVELPAYOUTS_TOKEN" ]; then
+            echo "::error::Add the TRAVELPAYOUTS_TOKEN secret (Settings > Secrets and variables > Actions). Fares still update once a day from the app repository meanwhile."
+            exit 1
+          fi
+          python3 tools/fares/update_fares.py
+
+      - name: Save and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add data/fares.json
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -q -m "Fares: $(cat fare_summary.txt)"
+          for i in 1 2 3 4; do git push -q && break || { sleep $((i * 10)); git pull -q --rebase; }; done
+          # A push by this job doesn't start the website job, so start it.
+          gh workflow run weather.yml
+
+      # Far fewer fresh prices than last time: the kept prices still went
+      # out, but the job fails so GitHub emails you to look.
+      - name: Fail if prices dropped sharply
+        if: hashFiles('fare_alert.txt') != ''
+        run: |
+          cat fare_alert.txt
+          exit 1
