@@ -24,7 +24,15 @@ It also writes the cheapest real round trip for each route under
 
      "returns": {"SIN": {"hkt": [214, "Scoot", "2027-01-23", "2027-01-26", 0, "2026-12-09"], ...}}
 
-(price, airline, day out, day back, stops, day last seen). The app shows
+(price, airline, day out, day back, stops, day last seen).
+
+And under "dated", every round trip seen for exact dates in the next three
+months (up to 14 nights), so a weekend or days picked in the app show their
+own price, never one for other days:
+
+     "dated": {"SIN": {"kul": [[246, "2026-12-24", 3, "TR", 0], ...]}}
+
+(price, day out, nights, airline code, stops; cheapest first, 15 per place). The app shows
 that price and opens the booking sites on exactly those dates, so what
 people see there matches. Two times the one-way fare is only the fallback
 for routes without one: a one-way price is often for a quiet day, and the
@@ -101,16 +109,20 @@ KEEP_DAYS = 14
 ALERT_SHARE = 0.7
 
 
-def fetch(origin, tok, page, direct=True, one_way=True):
+def fetch(origin, tok, page, direct=True, one_way=True, **dates):
+    """One page of prices from [origin]. With [dates] (departure_at, and
+    return_at), every price seen for those dates, not only the cheapest per
+    place."""
     query = urllib.parse.urlencode({
         'origin': API_CODE.get(origin, origin),
         'currency': 'sgd',
         'one_way': 'true' if one_way else 'false',
-        'direct': 'true' if direct else 'false',
-        'unique': 'true',
+        **({} if dates else {'direct': 'true' if direct else 'false'}),
+        'unique': 'false' if dates else 'true',
         'sorting': 'price',
         'limit': 1000,
         'page': page,
+        **dates,
     })
     req = urllib.request.Request(f'{API}?{query}', headers={'X-Access-Token': tok, 'Accept-Encoding': 'identity'})
     for attempt in range(4):
@@ -162,10 +174,12 @@ def previous_fares():
                 checked = data.get('checked', '')
                 print(f'Last fares: {path} ({checked})')
                 returns = data.get('returns')
-                return fares, checked, returns if isinstance(returns, dict) else {}
+                dated = data.get('dated')
+                return (fares, checked, returns if isinstance(returns, dict) else {},
+                        dated if isinstance(dated, dict) else {})
         except (OSError, ValueError):
             continue
-    return {}, '', {}
+    return {}, '', {}, {}
 
 
 def keep_old(out, old, old_checked, routes, today):
@@ -249,6 +263,59 @@ def keep_old_returns(out, old, routes, today):
     return kept
 
 
+# Exact-date round trips: up to this many nights, and this many per place.
+DATED_NIGHTS = 14
+DATED_PER_PLACE = 15
+
+
+def date_queries(today):
+    """What to ask for exact-date round trips: this month and the next two
+    (every date pair seen in them), then the next 4 Friday-to-Sunday
+    weekends one by one, since those are what people pick most."""
+    qs = []
+    for m in range(3):
+        y, mo = today.year + (today.month - 1 + m) // 12, (today.month - 1 + m) % 12 + 1
+        qs.append({'departure_at': f'{y}-{mo:02d}'})
+    friday = today + datetime.timedelta(days=(4 - today.weekday()) % 7)
+    for w in range(4):
+        fri = friday + datetime.timedelta(weeks=w)
+        qs.append({'departure_at': fri.isoformat(), 'return_at': (fri + datetime.timedelta(days=2)).isoformat()})
+    return qs
+
+
+def dated_trips(code, tok, place_of, km, carriers, tp_names, today):
+    """Round trips from airport [code] for exact dates, by place:
+    [price, day out, nights, airline, stops], cheapest first."""
+    seen = {}
+    for q in date_queries(today):
+        for page in (1, 2):
+            data = fetch(code, tok, page, one_way=False, **q).get('data') or []
+            for f in data:
+                place = place_of(f)
+                price = f.get('price')
+                out_day, back_day = iso_day(f.get('departure_at')), iso_day(f.get('return_at'))
+                if not place or not out_day or not back_day or not isinstance(price, (int, float)):
+                    continue
+                out = datetime.date.fromisoformat(out_day)
+                nights = (datetime.date.fromisoformat(back_day) - out).days
+                if out < today or not 0 <= nights <= DATED_NIGHTS or not plausible(price / 2, km.get(place, 0)):
+                    continue
+                key = (place, out_day, nights)
+                if key not in seen or price < seen[key][0]:
+                    stops = f.get('transfers') if isinstance(f.get('transfers'), int) else 0
+                    # The airline's 2-letter code, not its name, to keep the
+                    # file small; the app names it from routes.json.
+                    seen[key] = [round(price), out_day, nights, f.get('airline') or '', stops]
+            if len(data) < 1000:
+                break
+            time.sleep(0.3)
+        time.sleep(0.3)
+    by_place = {}
+    for (place, _, _), trip in seen.items():
+        by_place.setdefault(place, []).append(trip)
+    return {p: sorted(t)[:DATED_PER_PLACE] for p, t in sorted(by_place.items())}
+
+
 def plausible(price, km):
     """Leaves out fares that can't be real (S$2 Barcelona to Olbia, S$6,355
     Dubai to Zurich, S$1,643 for Lufthansa's Frankfurt-Strasbourg bus): under
@@ -266,9 +333,10 @@ def main():
     # airline list names most of them. Unknown codes get no name ('').
     tp_names = travelpayouts_names()
     today = datetime.date.today()
-    old, old_checked, old_returns = previous_fares()
+    old, old_checked, old_returns, old_dated = previous_fares()
     out = {}
     returns = {}
+    dated = {}
     for code, origin in routes['origins'].items():
         # Airport code -> place id, for the places this airport flies to nonstop.
         by_airport = {r[4]: r[0] for r in origin['routes']}
@@ -338,6 +406,16 @@ def main():
             time.sleep(0.4)
         if trips:
             returns[code] = dict(sorted(trips.items()))
+        # Prices for exact dates, so a picked weekend shows its own price.
+        exact = dated_trips(code, tok, place_of, km, carriers, tp_names, today)
+        if exact:
+            dated[code] = exact
+        elif old_dated.get(code):
+            # None today (the fares site having a bad moment): keep the last
+            # ones whose flights haven't left.
+            kept_dated = {p: [t for t in v if isinstance(t, list) and len(t) > 1 and str(t[1]) >= today.isoformat()]
+                          for p, v in old_dated[code].items() if isinstance(v, list)}
+            dated[code] = {p: v for p, v in kept_dated.items() if v}
         stops_note = ' with stops' if best and all(v[3] for v in best.values()) else ''
         print(f'{code}: {len(best)} of {len(origin["routes"])} routes priced{stops_note}, '
               f'{len(trips)} round trips ({raw} prices from the API)')
@@ -370,9 +448,11 @@ def main():
         'currency': 'SGD',
         'fares': out,
         'returns': returns,
+        'dated': dated,
     }, ensure_ascii=False, separators=(',', ':')) + '\n')
     summary = (f'{total} fares from {len(out)} of {len(routes["origins"])} airports'
-               f' ({kept} kept from earlier days), {sum(len(v) for v in returns.values())} round trips')
+               f' ({kept} kept from earlier days), {sum(len(v) for v in returns.values())} round trips, '
+               f'{sum(len(t) for v in dated.values() for t in v.values())} exact-date round trips')
     pathlib.Path('fare_summary.txt').write_text(summary + '\n')
     print(summary)
 
