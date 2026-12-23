@@ -309,6 +309,46 @@ written.append(page('index.html', NAME,
 
 # ---------------------------------------------------------------- about / contact
 contact = contact_href()
+
+
+def contact_block():
+    """The ways to write to us. An email link alone does nothing on computers
+    with no email app set up, so there is also Gmail and a copy button."""
+    email = SITE.get('contactEmail')
+    if not email:
+        return f'<p><a class="btn" href="{e(contact)}">{e(contact_label)}</a></p>'
+    gmail = f'https://mail.google.com/mail/?view=cm&fs=1&to={email}'
+    return f'''<p>Email us at <strong id="email">{e(email)}</strong></p>
+  <div class="contact-actions">
+    <button class="btn" id="copy" type="button" hidden>Copy address</button>
+    <a class="btn alt" href="{e(gmail)}" target="_blank" rel="noopener">Write in Gmail</a>
+    <a class="btn alt" href="{e(contact)}">Open email app</a>
+  </div>
+  <p class="copy-note" id="copied" role="status"></p>
+  <script>
+  (function () {{
+    var button = document.getElementById('copy');
+    var address = document.getElementById('email');
+    var note = document.getElementById('copied');
+    button.hidden = false;
+    function select() {{
+      var range = document.createRange();
+      range.selectNodeContents(address);
+      var selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      note.textContent = 'The address is selected. Copy it from there.';
+    }}
+    button.addEventListener('click', function () {{
+      if (!navigator.clipboard) return select();
+      navigator.clipboard.writeText(address.textContent).then(function () {{
+        note.textContent = 'Address copied. Paste it into a new email.';
+      }}, select);
+    }});
+  }})();
+  </script>'''
+
+
 contact_label = SITE['contactEmail'] or 'Send us a message'
 written.append(doc_page('about.html', f'About {NAME}', f'Who makes {NAME} and why.', f'''
   <p>{e(NAME)} is a travel app made in Singapore{f" by {e(COMPANY)}" if COMPANY else ""} for travellers across Asia. It answers the question every long weekend starts with: where can I actually go, with my passport, on my budget?</p>
@@ -328,7 +368,7 @@ written.append(doc_page('about.html', f'About {NAME}', f'Who makes {NAME} and wh
 
 written.append(doc_page('contact.html', 'Contact', f'How to contact {NAME}.', f'''
   <p>We'd love to hear from you, whether it's feedback on the app, a mistake in a guide, or a partnership idea.</p>
-  <p><a class="btn" href="{e(contact)}">{e(contact_label)}</a></p>
+  {contact_block()}
   {f'<h2>Company</h2><p>{e(NAME)} is made by {e(COMPANY)}, Singapore (UEN {e(SITE["companyNumber"])}).</p>' if COMPANY else ''}
   <h2>Partners and press</h2>
   <p>Travel brands, tourism boards and creators are welcome to get in touch about working together.</p>
