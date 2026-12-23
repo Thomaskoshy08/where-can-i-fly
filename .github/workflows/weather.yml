@@ -46,7 +46,7 @@ jobs:
       - name: Install
         run: pip install 'pyjwt[crypto]==2.10.1' 'timezonefinder==6.5.9'
 
-      # The site is also published whenever it changes (fares 4 times a
+      # The site is also published whenever it changes (fares 8 times a
       # day, app data, guides). Those runs keep the weather already online
       # instead of calling WeatherKit again: each fetch is about 2,700 calls
       # plus up to 25,000 for climate, and the free allowance is 500,000 a
@@ -89,6 +89,11 @@ jobs:
             git commit -m 'Update climate data'
             git push
           fi
+
+      # The fares job runs 8 times a day but saves its fares on main only
+      # once; the newest are on the branch fares-live.
+      - name: Use the newest fares
+        run: tools/fares/newest_fares.sh
 
       - name: Build the site
         run: |

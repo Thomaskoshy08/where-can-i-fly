@@ -1,6 +1,11 @@
-# Four times a day, fetch the cheapest fares (one way and real round trips,
+# Eight times a day, fetch the cheapest fares (one way and real round trips,
 # with their dates) from every departure airport and publish them as
 # data/fares.json, which the app downloads (it checks at most every 3 hours).
+#
+# Every run puts its fares on the branch "fares-live", which only ever holds
+# the latest file, and the website job publishes them from there. Only the
+# first run of the day also saves them on main: every copy kept in main's
+# history is 0.7 MB for good, 2 GB a year at 8 a day.
 #
 # The script is tools/fares/update_fares.py, a copy of the app repository's
 # tools/update_fares.py that its "Publish app data" job keeps in step: edit it
@@ -11,12 +16,13 @@
 # variables > Actions > New repository secret), the same token as in the app
 # repository. Until it is set, the app repository's daily job still fetches
 # fares once a day, as before.
-name: Fares 4 times a day
+name: Fares 8 times a day
 
 on:
   schedule:
-    # 00:07, 06:07, 12:07 and 18:07 UTC: 8 am, 2 pm, 8 pm and 2 am in Singapore.
-    - cron: '7 0,6,12,18 * * *'
+    # Every 3 hours from 00:07 UTC: 8:07 am, 11:07 am, 2:07 pm... in Singapore.
+    # A run takes about an hour.
+    - cron: '7 */3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -49,18 +55,30 @@ jobs:
             echo "::error::Add the TRAVELPAYOUTS_TOKEN secret (Settings > Secrets and variables > Actions). Fares still update once a day from the app repository meanwhile."
             exit 1
           fi
+          # Start from the newest fares published, so a route with no price
+          # this time keeps its last one.
+          tools/fares/newest_fares.sh
           python3 tools/fares/update_fares.py
 
       - name: Save and publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add data/fares.json
-          if git diff --cached --quiet; then echo "No change."; exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -q -m "Fares: $(cat fare_summary.txt)"
-          for i in 1 2 3 4; do git push -q && break || { sleep $((i * 10)); git pull -q --rebase; }; done
+          message="Fares: $(cat fare_summary.txt)"
+          # One commit with one file and no history, replacing the last one.
+          blob=$(git hash-object -w data/fares.json)
+          tree=$(printf '100644 blob %s\tfares.json\n' "$blob" | git mktree)
+          commit=$(git commit-tree "$tree" -m "$message")
+          git push -q --force origin "$commit:refs/heads/fares-live"
+          # The first run of the day also saves them on main.
+          saved=$(git show HEAD:data/fares.json | python3 -c "import json,sys; print(json.load(sys.stdin).get('checked'))")
+          if [ "$saved" != "$(date -u +%F)" ]; then
+            git add data/fares.json
+            git commit -q -m "$message"
+            for i in 1 2 3 4; do git push -q && break || { sleep $((i * 10)); git pull -q --rebase; }; done
+          fi
           # A push by this job doesn't start the website job, so start it.
           gh workflow run weather.yml
 
