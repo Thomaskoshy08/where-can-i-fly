@@ -284,7 +284,13 @@ def main():
             ((score(v), t, qid) for t, (_, qid, v) in candidates(place, centres[pid]).items()),
             reverse=True,
         )
-        top = [(t, qid) for s, t, qid in ranked if s > 0][:3]
+        # Two sights can share a short name ("Aspen Mountain (Colorado)" and
+        # "Aspen Mountain (ski area)"): only the more popular one is shown.
+        top = []
+        for s, t, qid in ranked:
+            if s > 0 and label(t) not in [label(x) for x, _ in top]:
+                top.append((t, qid))
+        top = top[:3]
         if len(top) >= 2:
             trending[pid] = [label(t) for t, _ in top]
             for t, qid in top:
