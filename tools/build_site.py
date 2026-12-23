@@ -201,7 +201,7 @@ def guide_page(g):
   <aside class="g-side">
     <div class="side-card">
       <h3>Can you go?</h3>
-      <p>{e(NAME)} checks {e(g['name'])} against your passport and budget, and plans the trip day by day.</p>
+      <p>{e(NAME)} checks {e(g['name'])} against your passport and budget.</p>
       <p class="badge">Coming soon to iOS and Android</p>
       <a class="btn" href="../index.html">See the app</a>
     </div>
@@ -316,7 +316,7 @@ written.append(doc_page('about.html', f'About {NAME}', f'Who makes {NAME} and wh
     <li>Free <a href="guides/index.html">travel guides</a> to {len(guides)} places, with festivals and holidays by month.</li>
     <li>A visa filter for all 199 passports.</li>
     <li>Round-trip price estimates and booking through trusted partners such as Aviasales, Trip.com, Agoda, Klook and GetYourGuide.</li>
-    <li>Weekend and long-weekend shortcuts, and day-by-day trip plans.</li>
+    <li>Weekend and long-weekend shortcuts.</li>
   </ul>
   <h2>How we make money</h2>
   <p>{e(NAME)} is free. We earn a small commission when you book through our partner links, at no extra cost to you, and offer an optional Pro upgrade. We never sell your data. See our <a href="privacy.html">privacy policy</a>.</p>
