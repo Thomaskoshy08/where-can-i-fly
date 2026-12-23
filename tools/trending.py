@@ -18,7 +18,7 @@ repository) and writes data/app/v1/trending.json, which the app downloads:
     {"checked": "2026-12-07", "source": ..., "places": {"bkk": ["Wat Arun", ...]},
      "labels": {"ja": {"Wat Arun": "ワット・アルン"}, ...}}
 
-City centres are looked up once and kept in data/trending_centres.json
+City centres are looked up once found and kept in data/trending_centres.json
 (place coordinates in places.json are the airport's). Places with fewer
 than two good sights are left out, and the app shows the guide's own list.
 When Wikidata is too busy to answer, names already in the file are kept.
@@ -29,6 +29,7 @@ import math
 import re
 import sys
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from datetime import date
@@ -111,6 +112,41 @@ def km(a, b):
     return 6371 * 2 * math.asin(math.sqrt(h))
 
 
+SETTLEMENT = re.compile(
+    r'\b(city|town|village|municipality|borough|capital|county|county seat|commune|settlement|community|'
+    r'census-designated place|township|district|locality|island|suburb|prefecture)\b',
+    re.I,
+)
+
+
+def plain(name):
+    """"Fort-de-France" and "Fort De France" -> "fort de france", for comparing names."""
+    name = unicodedata.normalize('NFKD', name.lower())
+    return ' '.join(re.sub(r'[^\w\s]|_', ' ', ''.join(c for c in name if not unicodedata.combining(c))).split())
+
+
+def nearby_town(place):
+    """The nearest town of this name within 80 km of the airport, or None.
+
+    Finds places whose name alone is ambiguous or means somewhere else on
+    Wikipedia: "Manchester" for the airport in New Hampshire.
+    """
+    airport = (place['lat'], place['lon'])
+    name = re.split(r'[/(]', place['name'])[0].strip()
+    data = get(WIKI, {'action': 'query', 'generator': 'search', 'gsrnamespace': '0', 'gsrlimit': '50',
+                      'gsrsearch': f'intitle:"{name}" nearcoord:80km,{airport[0]},{airport[1]}',
+                      'prop': 'coordinates|description', 'colimit': 'max'})
+    found = []
+    for page in data.get('query', {}).get('pages', []):
+        c = (page.get('coordinates') or [None])[0]
+        if c and plain(label(page['title'])) == plain(name) and SETTLEMENT.search(page.get('description', '')):
+            found.append((km(airport, (c['lat'], c['lon'])), c))
+    if not found:
+        return None
+    c = min(found, key=lambda f: f[0])[1]
+    return [round(c['lat'], 4), round(c['lon'], 4)]
+
+
 def centre(place):
     """The city centre from its Wikipedia page, or the airport if not found."""
     airport = (place['lat'], place['lon'])
@@ -121,7 +157,7 @@ def centre(place):
             c = (page.get('coordinates') or [None])[0]
             if c and 'disambiguation' not in page.get('pageprops', {}) and km(airport, (c['lat'], c['lon'])) < 80:
                 return [round(c['lat'], 4), round(c['lon'], 4)]
-    return [place['lat'], place['lon']]
+    return nearby_town(place) or [place['lat'], place['lon']]
 
 
 def query_all(params, rounds=20):
@@ -238,8 +274,12 @@ def main():
         if not place:
             print(f'{pid}: not a place')
             continue
-        if pid not in centres:
+        # Not looked up yet, or no centre was found and the airport stood in.
+        if pid not in centres or km(centres[pid], (place['lat'], place['lon'])) < 0.2:
             centres[pid] = centre(place)
+            if sample:
+                print(f'  {pid} centre: {centres[pid]}, '
+                      f'{km(centres[pid], (place["lat"], place["lon"])):.1f} km from the airport')
         ranked = sorted(
             ((score(v), t, qid) for t, (_, qid, v) in candidates(place, centres[pid]).items()),
             reverse=True,
