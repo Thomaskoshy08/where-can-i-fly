@@ -58,7 +58,7 @@ def page(path, title, description, body, depth=0, home=False, up=None, noindex=F
 <meta property="og:description" content="{e(description)}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{e(canonical)}">
-<meta property="og:image" content="{e(BASE)}/img/welcome.jpg">
+<meta property="og:image" content="{e(BASE)}/img/explore.jpg">
 <link rel="icon" href="{up}img/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{up}img/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
