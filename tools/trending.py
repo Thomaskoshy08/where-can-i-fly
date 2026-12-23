@@ -74,6 +74,18 @@ SKIP = re.compile(
     re.I,
 )
 
+# Page titles about something that happened, not a place to visit. Their
+# descriptions ("fire at a cathedral in Paris") can pass KEEP. Checked on the
+# whole title, so "Hiroshima Peace Memorial Museum" and "War Remnants Museum" stay.
+EVENT = re.compile(
+    r'^(19|20)\d\d\b|'
+    r'^(battle|siege|raid|murder|killing|death|assassination|attack|bombing|sinking|lynching) (of|at|on)\b|'
+    r'\b(murders?|killings?|shootings?|bombings?|massacres?|attacks?|stabbings?|assassination|lynchings?|'
+    r'kidnapping|hijacking|disaster|collapse|explosion|crash|(?-i:fire)|flood|earthquake|spill|incident|accident|'
+    r'riots?|protests?|raid)$',
+    re.I,
+)
+
 
 def get(url, params, tries=5):
     params = {**params, 'format': 'json', 'formatversion': '2', 'maxlag': '5'}
@@ -144,7 +156,7 @@ def candidates(place, at):
     for t, page in near.items():
         desc = page.get('description', '')
         qid = page.get('pageprops', {}).get('wikibase_item')
-        if not desc or not qid or t.lower() == city or SKIP.search(desc) or not KEEP.search(desc + ' ' + t):
+        if not desc or not qid or t.lower() == city or EVENT.search(t) or SKIP.search(desc) or not KEEP.search(desc + ' ' + t):
             continue
         sights[t] = (desc, qid)
     titles = list(sights)
