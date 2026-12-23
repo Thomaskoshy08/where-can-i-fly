@@ -21,6 +21,7 @@ repository) and writes data/app/v1/trending.json, which the app downloads:
 City centres are looked up once and kept in data/trending_centres.json
 (place coordinates in places.json are the airport's). Places with fewer
 than two good sights are left out, and the app shows the guide's own list.
+When Wikidata is too busy to answer, names already in the file are kept.
 Uses only the Python standard library.
 """
 import json
@@ -175,9 +176,14 @@ def labels_for(qids):
     out = {}
     wanted = sorted({c for codes in LANGUAGES.values() for c in codes})
     qids = list(qids)
+    failed = 0
     for i in range(0, len(qids), 50):
         data = get(WIKIDATA, {'action': 'wbgetentities', 'ids': '|'.join(qids[i:i + 50]), 'props': 'labels',
                               'languages': '|'.join(wanted)})
+        failed = 0 if data.get('entities') else failed + 1
+        if failed == 3:  # each failure already waited and retried for a while
+            print('::warning::Wikidata is not answering, so sights keep the translated names from last time.')
+            break
         for qid, entity in data.get('entities', {}).items():
             names = {k: v['value'] for k, v in entity.get('labels', {}).items()}
             out[qid] = {}
@@ -187,6 +193,24 @@ def labels_for(qids):
                     out[qid][lang] = name
         time.sleep(0.5)
     return out
+
+
+def build_labels(picked_qids, names, old):
+    """App language -> {English name: translated name}, for the picked sights.
+
+    [names] is what Wikidata answered. A sight it gave no answer for keeps
+    its names from [old], the labels in the last published file.
+    """
+    labels = {}
+    for english, qid in picked_qids.items():
+        if qid in names:
+            found = names[qid]
+        else:
+            found = {lang: table[english] for lang, table in old.items() if english in table}
+        for lang, name in found.items():
+            if name != english:
+                labels.setdefault(lang, {})[english] = name
+    return labels
 
 
 def main():
@@ -218,11 +242,8 @@ def main():
         time.sleep(0.2)
 
     names = labels_for(set(picked_qids.values()))
-    labels = {}
-    for english, qid in picked_qids.items():
-        for lang, name in names.get(qid, {}).items():
-            if name != english:
-                labels.setdefault(lang, {})[english] = name
+    old = json.loads(OUT.read_text(encoding='utf-8')).get('labels', {}) if OUT.exists() else {}
+    labels = build_labels(picked_qids, names, old)
     if sample:
         for lang in ('ja', 'zh_Hans', 'th'):
             print(lang, dict(list(labels.get(lang, {}).items())[:6]))
