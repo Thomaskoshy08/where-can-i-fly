@@ -38,7 +38,35 @@
   <h1>Contact</h1>
 
   <p>We'd love to hear from you, whether it's feedback on the app, a mistake in a guide, or a partnership idea.</p>
-  <p><a class="btn" href="mailto:hello@nordviaapps.com">hello@nordviaapps.com</a></p>
+  <p>Email us at <strong id="email">hello@nordviaapps.com</strong></p>
+  <div class="contact-actions">
+    <button class="btn" id="copy" type="button" hidden>Copy address</button>
+    <a class="btn alt" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=hello@nordviaapps.com" target="_blank" rel="noopener">Write in Gmail</a>
+    <a class="btn alt" href="mailto:hello@nordviaapps.com">Open email app</a>
+  </div>
+  <p class="copy-note" id="copied" role="status"></p>
+  <script>
+  (function () {
+    var button = document.getElementById('copy');
+    var address = document.getElementById('email');
+    var note = document.getElementById('copied');
+    button.hidden = false;
+    function select() {
+      var range = document.createRange();
+      range.selectNodeContents(address);
+      var selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      note.textContent = 'The address is selected. Copy it from there.';
+    }
+    button.addEventListener('click', function () {
+      if (!navigator.clipboard) return select();
+      navigator.clipboard.writeText(address.textContent).then(function () {
+        note.textContent = 'Address copied. Paste it into a new email.';
+      }, select);
+    });
+  })();
+  </script>
   <h2>Company</h2><p>Getawhere is made by NORDVIA PTE. LTD., Singapore (UEN 202655082G).</p>
   <h2>Partners and press</h2>
   <p>Travel brands, tourism boards and creators are welcome to get in touch about working together.</p>
