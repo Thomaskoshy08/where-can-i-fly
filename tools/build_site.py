@@ -329,7 +329,7 @@ written.append(doc_page('about.html', f'About {NAME}', f'Who makes {NAME} and wh
 written.append(doc_page('contact.html', 'Contact', f'How to contact {NAME}.', f'''
   <p>We'd love to hear from you, whether it's feedback on the app, a mistake in a guide, or a partnership idea.</p>
   <p><a class="btn" href="{e(contact)}">{e(contact_label)}</a></p>
-  {f'<h2>Company</h2><p>{e(NAME)} is made by {e(COMPANY)}, Singapore (UEN {e(SITE["companyNumber"])}).</p>' if COMPANY else ''}
+  {f'<h2>Company</h2><p>{e(NAME)} is made by {e(COMPANY)}, Singapore.</p>' if COMPANY else ''}
   <h2>Partners and press</h2>
   <p>Travel brands, tourism boards and creators are welcome to get in touch about working together.</p>
   <h2>Corrections</h2>
