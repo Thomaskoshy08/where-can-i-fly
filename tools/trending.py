@@ -43,7 +43,7 @@ OUT = ROOT / 'data' / 'app' / 'v1' / 'trending.json'
 WIKI = 'https://en.wikipedia.org/w/api.php'
 WIKIDATA = 'https://www.wikidata.org/w/api.php'
 # Wikimedia asks automated clients to say who they are.
-AGENT = 'GetawhereTrending/1.0 (https://thomaskoshy08.github.io/where-can-i-fly/; weekly job)'
+AGENT = 'GetawhereTrending/1.0 (https://nordviaapps.com/; weekly job)'
 
 # The app's languages (lib/l10n.dart) and their Wikidata codes, best first.
 LANGUAGES = {

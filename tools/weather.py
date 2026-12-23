@@ -15,7 +15,7 @@ Needs these environment variables (GitHub secrets):
   WEATHERKIT_KEY         the .p8 key file's text
   WEATHERKIT_KEY_ID      its Key ID
   WEATHERKIT_TEAM_ID     the Apple Developer Team ID
-  WEATHERKIT_SERVICE_ID  the Services ID, e.g. com.projectpace.whereCanIFly.weather
+  WEATHERKIT_SERVICE_ID  the Services ID, e.g. com.nordviaapps.getawhere.weather
 
 Optional: CLIMATE_BUDGET (default 25000) caps the extra calls for climate per
 run, so the first fill spreads over a few days and stays well inside the

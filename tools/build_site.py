@@ -23,6 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE = json.loads((ROOT / 'site.json').read_text(encoding='utf-8'))
 DATA = json.loads((ROOT / 'data' / 'guides.json').read_text(encoding='utf-8'))
 NAME = SITE['name']
+# The company's legal name, exactly as registered. Apple and Google check that
+# the website shows who is behind the app. Left out of the pages while empty.
+COMPANY = SITE.get('company', '')
 BASE = SITE['url'].rstrip('/')
 UPDATED = date.today().strftime('%-d %B %Y')
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
@@ -85,7 +88,7 @@ def page(path, title, description, body, depth=0, home=False, up=None, noindex=F
 
 <footer class="foot">
   <div class="wrap foot-in">
-    <span>© {SITE["year"]} {e(NAME)}</span>
+    <span>© {SITE["year"]} {e(COMPANY or NAME)}</span>
     <span><a href="{up}guides/index.html">Travel guides</a> · <a href="{up}about.html">About</a> · <a href="{up}contact.html">Contact</a> · <a href="{up}privacy.html">Privacy</a> · <a href="{up}terms.html">Terms</a></span>
   </div>
   <div class="wrap"><p class="tiny">Prices are estimates from travel partners and may change. Some links to travel partners are affiliate links, which help keep {e(NAME)} free. Always check visa and entry rules with official sources before you travel.</p></div>
@@ -308,7 +311,7 @@ written.append(page('index.html', NAME,
 contact = contact_href()
 contact_label = SITE['contactEmail'] or 'Send us a message'
 written.append(doc_page('about.html', f'About {NAME}', f'Who makes {NAME} and why.', f'''
-  <p>{e(NAME)} is a travel app made in Singapore for travellers across Asia. It answers the question every long weekend starts with: where can I actually go, with my passport, on my budget?</p>
+  <p>{e(NAME)} is a travel app made in Singapore{f" by {e(COMPANY)}" if COMPANY else ""} for travellers across Asia. It answers the question every long weekend starts with: where can I actually go, with my passport, on my budget?</p>
   <h2>Why we built it</h2>
   <p>Planning a short trip usually means a dozen tabs: flight prices, visa rules, what the weather is like, whether a festival will close everything. {e(NAME)} puts that in one place. Pick a budget and a vibe, and you see only the places you can enter and afford, with a simple guide to each one.</p>
   <h2>What we offer</h2>
@@ -326,6 +329,7 @@ written.append(doc_page('about.html', f'About {NAME}', f'Who makes {NAME} and wh
 written.append(doc_page('contact.html', 'Contact', f'How to contact {NAME}.', f'''
   <p>We'd love to hear from you, whether it's feedback on the app, a mistake in a guide, or a partnership idea.</p>
   <p><a class="btn" href="{e(contact)}">{e(contact_label)}</a></p>
+  {f'<h2>Company</h2><p>{e(NAME)} is made by {e(COMPANY)}, Singapore (UEN {e(SITE["companyNumber"])}).</p>' if COMPANY else ''}
   <h2>Partners and press</h2>
   <p>Travel brands, tourism boards and creators are welcome to get in touch about working together.</p>
   <h2>Corrections</h2>
@@ -333,7 +337,7 @@ written.append(doc_page('contact.html', 'Contact', f'How to contact {NAME}.', f'
 
 # ---------------------------------------------------------------- privacy / terms
 written.append(doc_page('privacy.html', 'Privacy policy', f'Privacy policy for the {NAME} app and website.', f'''
-  <p>{e(NAME)} ("we", "the app") helps you find places to fly to by budget, travel style and passport. We collect as little as we can. This policy covers the app and this website.</p>
+  <p>{f'{e(NAME)} is made by {e(COMPANY)}, Singapore ("we"). The app' if COMPANY else f'{e(NAME)} ("we", "the app")'} helps you find places to fly to by budget, travel style and passport. We collect as little as we can. This policy covers the app and this website.</p>
   <h2>What you can use without an account</h2>
   <p>You can use the whole app without signing up. Your choices, such as departure city, passport, budget, vibes, saved places and places you have been, then stay only on your device. If you delete the app or change phones, they are gone.</p>
   <h2>If you create an account</h2>
@@ -373,7 +377,7 @@ written.append(doc_page('privacy.html', 'Privacy policy', f'Privacy policy for t
   <p>Questions about privacy? <a href="contact.html">Contact us</a>.</p>'''))
 
 written.append(doc_page('terms.html', 'Terms of use', f'Terms of use for the {NAME} app and website.', f'''
-  <p>These terms apply when you use the {e(NAME)} app or this website. By using them you agree to these terms. If you get the app from the App Store, Apple's <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">standard licence agreement</a> applies too.</p>
+  <p>These terms apply when you use the {e(NAME)} app or this website{f", made by {e(COMPANY)}, Singapore" if COMPANY else ""}. By using them you agree to these terms. If you get the app from the App Store, Apple's <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">standard licence agreement</a> applies too.</p>
   <h2>Travel information is a guide</h2>
   <p>Visa rules, flight times, prices, holidays, weather and city tips come from public sources and our own drafts. They can be out of date or wrong. Always check with the airline, the embassy or official government sources before you book or travel. We are not responsible for a trip that goes wrong because of information in the app or on this website.</p>
   <h2>Prices</h2>
