@@ -32,7 +32,9 @@ own price, never one for other days:
 
      "dated": {"SIN": {"kul": [[246, "2026-12-24", 3, "TR", 0], ...]}}
 
-(price, day out, nights, airline code, stops; cheapest first, 15 per place). The app shows
+(price, day out, nights, airline code, stops; cheapest first, 15 per place).
+Flights leaving today are left out of all three, since they are gone before
+most people see them. The app shows
 that price and opens the booking sites on exactly those dates, so what
 people see there matches. Two times the one-way fare is only the fallback
 for routes without one: a one-way price is often for a quiet day, and the
@@ -197,7 +199,7 @@ def keep_old(out, old, old_checked, routes, today):
             except (TypeError, ValueError):
                 continue
             leaves = flight_day(f[2])
-            if age > KEEP_DAYS or leaves is None or leaves < today:
+            if age > KEEP_DAYS or leaves is None or leaves <= today:
                 continue
             out.setdefault(code, {})[place] = [f[0], f[1], f[2], f[3] if len(f) > 3 else 0, seen]
             kept += 1
@@ -254,7 +256,7 @@ def keep_old_returns(out, old, routes, today):
                 leaves = datetime.date.fromisoformat(f[2])
             except (TypeError, ValueError):
                 continue
-            if age > KEEP_DAYS or leaves < today:
+            if age > KEEP_DAYS or leaves <= today:
                 continue
             out.setdefault(code, {})[place] = f[:6]
             kept += 1
@@ -298,7 +300,7 @@ def dated_trips(code, tok, place_of, km, carriers, tp_names, today):
                     continue
                 out = datetime.date.fromisoformat(out_day)
                 nights = (datetime.date.fromisoformat(back_day) - out).days
-                if out < today or not 0 <= nights <= DATED_NIGHTS or not plausible(price / 2, km.get(place, 0)):
+                if out <= today or not 0 <= nights <= DATED_NIGHTS or not plausible(price / 2, km.get(place, 0)):
                     continue
                 key = (place, out_day, nights)
                 if key not in seen or price < seen[key][0]:
@@ -314,6 +316,27 @@ def dated_trips(code, tok, place_of, km, carriers, tp_names, today):
     for (place, _, _), trip in seen.items():
         by_place.setdefault(place, []).append(trip)
     return {p: sorted(t)[:DATED_PER_PLACE] for p, t in sorted(by_place.items())}
+
+
+def best_returns(trips, exact, today, airline_name):
+    """The round trip to show for each place when no dates are picked: the
+    cheapest of the fares site's own cheapest ([trips]) and the exact-date
+    ones ([exact]), since the site's "cheapest" is sometimes dearer than one
+    it lists for exact dates.
+
+    Nonstop still wins over stops. A trip there and back on the same day only
+    counts when there is no other, and one leaving today never does."""
+    def rank(t):
+        return (t[2] == t[3], t[4] > 0, t[0])
+
+    best = {p: t for p, t in trips.items() if t[2] > today.isoformat()}
+    for place, dated in exact.items():
+        for price, out_day, nights, airline, stops in dated:
+            back = datetime.date.fromisoformat(out_day) + datetime.timedelta(days=nights)
+            trip = [price, airline_name(airline), out_day, back.isoformat(), stops, today.isoformat()]
+            if out_day > today.isoformat() and (place not in best or rank(trip) < rank(best[place])):
+                best[place] = trip
+    return best
 
 
 def plausible(price, km):
@@ -363,6 +386,9 @@ def main():
                     price = f.get('price')
                     if not place or not isinstance(price, (int, float)) or not plausible(price, km.get(place, 0)):
                         continue
+                    leaves = iso_day(f.get('departure_at'))
+                    if leaves and leaves <= today.isoformat():
+                        continue  # leaving today: gone before most people see it
                     if place not in best or price < best[place][0]:
                         airline = f.get('airline') or ''
                         stops = f.get('transfers') if isinstance(f.get('transfers'), int) else (0 if direct else 1)
@@ -404,16 +430,17 @@ def main():
                     break
                 time.sleep(0.4)
             time.sleep(0.4)
-        if trips:
-            returns[code] = dict(sorted(trips.items()))
         # Prices for exact dates, so a picked weekend shows its own price.
         exact = dated_trips(code, tok, place_of, km, carriers, tp_names, today)
+        trips = best_returns(trips, exact, today, lambda c: name_for(c, carriers, tp_names))
+        if trips:
+            returns[code] = dict(sorted(trips.items()))
         if exact:
             dated[code] = exact
         elif old_dated.get(code):
             # None today (the fares site having a bad moment): keep the last
             # ones whose flights haven't left.
-            kept_dated = {p: [t for t in v if isinstance(t, list) and len(t) > 1 and str(t[1]) >= today.isoformat()]
+            kept_dated = {p: [t for t in v if isinstance(t, list) and len(t) > 1 and str(t[1]) > today.isoformat()]
                           for p, v in old_dated[code].items() if isinstance(v, list)}
             dated[code] = {p: v for p, v in kept_dated.items() if v}
         stops_note = ' with stops' if best and all(v[3] for v in best.values()) else ''
