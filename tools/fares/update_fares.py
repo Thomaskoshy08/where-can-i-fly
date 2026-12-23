@@ -74,7 +74,7 @@ from airline_names import name_for, travelpayouts_names
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORLD = ROOT / 'assets' / 'data' / 'world'
 # Where routes.json is read from and fares.json written to. The website runs
-# this script too (its .github/workflows/fares.yml, 4 times a day, free there
+# this script too (its .github/workflows/fares.yml, 8 times a day, free there
 # because that repository is public), with its own copies of both files:
 #   FARES_ROUTES=data/app/v1/routes.json FARES_OUT=data/fares.json FARES_NO_RATES=1
 ROUTES_FILE = pathlib.Path(os.environ.get('FARES_ROUTES') or WORLD / 'routes.json')
