@@ -20,7 +20,7 @@ The pages are plain HTML made by one script. Don't edit the generated `.html` fi
 
 - Registered at Cloudflare. DNS: four `A` records for `@` pointing to 185.199.108.153, 185.199.109.153, 185.199.110.153 and 185.199.111.153, and a `CNAME` record for `www` pointing to `thomaskoshy08.github.io`, all with the proxy off ("DNS only"). The `MX` and `TXT` records belong to email; leave them alone.
 - GitHub: Settings > Pages > Custom domain is `nordviaapps.com`, with "Enforce HTTPS" on. The site is published by a workflow, so that setting is what counts, not the `CNAME` file.
-- `"company"` in `site.json` is the legal company name shown on the pages.
+- `"company"` in `site.json` is the legal company name shown on the pages, and `"companyNumber"` its UEN, shown on the contact page.
 - To move again, change `"url"` in `site.json`, the address in `.github/workflows/weather.yml` and `tools/trending.py`, and the app's `lib/data/site.dart`, then rebuild.
 
 ## Data and jobs
