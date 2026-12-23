@@ -34,7 +34,7 @@ jobs:
 
       - name: Try it on a few cities
         if: github.event_name == 'pull_request'
-        run: python3 tools/trending.py --sample bkk,nrt,lhr,dps,sin,icn,cdg,dxb,del,hkt
+        run: python3 tools/trending.py --sample bkk,nrt,lhr,dps,sin,icn,cdg,dxb,del,hkt,ase,mht,fdf
 
       - name: Find this week's trending spots
         if: github.event_name != 'pull_request'
