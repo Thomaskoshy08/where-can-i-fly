@@ -57,7 +57,7 @@ jobs:
         if: github.event_name != 'schedule' && !inputs.weather
         run: |
           mkdir -p _site/data
-          base=https://thomaskoshy08.github.io/where-can-i-fly/data
+          base=https://nordviaapps.com/data
           if curl -sfL "$base/weather.json" -o _site/data/weather.json; then
             for f in apple-weather.json apple-weather-light.png apple-weather-dark.png; do
               curl -sfL "$base/$f" -o "_site/data/$f" || rm -f "_site/data/$f"
