@@ -20,9 +20,11 @@ name: Fares 8 times a day
 
 on:
   schedule:
-    # Every 3 hours from 00:07 UTC: 8:07 am, 11:07 am, 2:07 pm... in Singapore.
-    # A run takes about an hour.
-    - cron: '7 */3 * * *'
+    # Every hour, but it only fetches when the last fares are nearly 2 hours
+    # old, which makes about 8 updates a day (a run takes about half an hour).
+    # GitHub starts scheduled jobs late and leaves some out: asked for every
+    # 3 hours, it ran 4 times in the first day.
+    - cron: '23 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -44,7 +46,25 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Skip if the last fares are recent
+        id: due
+        run: |
+          # Also the start for this run, so a route with no price this time
+          # keeps its last one.
+          tools/fares/newest_fares.sh
+          age=$(python3 -c "
+          import datetime, json
+          then = datetime.datetime.fromisoformat(json.load(open('data/fares.json'))['updated'].replace('Z', '+00:00'))
+          print(int((datetime.datetime.now(datetime.timezone.utc) - then).total_seconds() / 60))")
+          echo "The last fares are $age minutes old."
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$age" -lt 110 ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Fetch fares
+        if: steps.due.outputs.run == 'true'
         env:
           TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
           FARES_ROUTES: data/app/v1/routes.json
@@ -55,12 +75,10 @@ jobs:
             echo "::error::Add the TRAVELPAYOUTS_TOKEN secret (Settings > Secrets and variables > Actions). Fares still update once a day from the app repository meanwhile."
             exit 1
           fi
-          # Start from the newest fares published, so a route with no price
-          # this time keeps its last one.
-          tools/fares/newest_fares.sh
           python3 tools/fares/update_fares.py
 
       - name: Save and publish
+        if: steps.due.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
