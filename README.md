@@ -13,6 +13,7 @@ The pages are plain HTML made by one script. Don't edit the generated `.html` fi
 - `site.json`: app name, tagline, company name, web address and contact email. **Change the name or move to your own domain here**, then rebuild.
 - `src/index.html`: home page body (`{{name}}` becomes the app name).
 - `data/guides.json`: city guides, copied from the app. Refresh with `python3 tools/import_guides.py ../project-pace`, then rebuild.
+- `app-ads.txt`: says that ads sold by our AdMob account are really ours. It must stay at the root of the domain.
 - `style.css`: styles (light and dark mode). `img/`: app screenshots.
 - Generated: `index.html`, `about.html`, `contact.html`, `privacy.html`, `terms.html`, `404.html`, `guides/`, `sitemap.xml`, `robots.txt`, and `CNAME` when `site.json` uses your own domain.
 
