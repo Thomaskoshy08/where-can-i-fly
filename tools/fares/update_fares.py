@@ -59,11 +59,14 @@ It also refreshes assets/data/world/currencies.json, the exchange rates the
 app uses to show prices in the currency of the country you fly from (from
 open.er-api.com, free, no key). If that fails the app keeps built-in rates.
 """
+import concurrent.futures
 import datetime
+import http.client
 import json
 import os
 import pathlib
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -111,6 +114,30 @@ KEEP_DAYS = 14
 ALERT_SHARE = 0.7
 
 
+# How many airports are asked about at once, and how many questions a minute
+# they share. The fares site allows 600 a minute; this is under half, since
+# the website's job and the app repository's can run at the same time.
+WORKERS = 6
+PER_MINUTE = 280
+
+# After this long, airports not asked about yet keep their last prices, so a
+# slow day still publishes the rest before GitHub's time limit for the job.
+MAX_MINUTES = 60
+
+_turn_lock = threading.Lock()
+_next_turn = 0.0
+
+
+def wait_turn():
+    """Spaces the questions of all the workers out evenly."""
+    global _next_turn
+    with _turn_lock:
+        now = time.monotonic()
+        turn = max(now, _next_turn)
+        _next_turn = turn + 60 / PER_MINUTE
+    time.sleep(turn - now)
+
+
 def fetch(origin, tok, page, direct=True, one_way=True, **dates):
     """One page of prices from [origin]. With [dates] (departure_at, and
     return_at), every price seen for those dates, not only the cheapest per
@@ -128,6 +155,7 @@ def fetch(origin, tok, page, direct=True, one_way=True, **dates):
     })
     req = urllib.request.Request(f'{API}?{query}', headers={'X-Access-Token': tok, 'Accept-Encoding': 'identity'})
     for attempt in range(4):
+        wait_turn()
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.loads(r.read().decode('utf-8'))
@@ -140,8 +168,8 @@ def fetch(origin, tok, page, direct=True, one_way=True, **dates):
                 body = e.read().decode('utf-8', 'replace')[:200]
                 print(f'  {origin}: skipped, HTTP {e.code} {body}', file=sys.stderr)
                 return {'data': []}
-        except urllib.error.URLError:
-            pass
+        except (OSError, http.client.HTTPException, ValueError):
+            pass  # no answer, or one cut short: ask again
         time.sleep(2 ** attempt * 3)
     print(f'  {origin}: gave up after retries', file=sys.stderr)
     return {'data': []}
@@ -310,8 +338,6 @@ def dated_trips(code, tok, place_of, km, carriers, tp_names, today):
                     seen[key] = [round(price), out_day, nights, f.get('airline') or '', stops]
             if len(data) < 1000:
                 break
-            time.sleep(0.3)
-        time.sleep(0.3)
     by_place = {}
     for (place, _, _), trip in seen.items():
         by_place.setdefault(place, []).append(trip)
@@ -346,6 +372,79 @@ def plausible(price, km):
     return 8 <= price <= 800 + max(km, 0)
 
 
+def fetch_airport(code, origin, tok, carriers, tp_names, today):
+    """All the fares from one airport: the cheapest one way by place, the
+    round trip to show by place, the exact-date round trips by place, and how
+    many one-way prices came back."""
+    # Airport code -> place id, for the places this airport flies to nonstop.
+    by_airport = {r[4]: r[0] for r in origin['routes']}
+    by_place = {r[0].upper(): r[0] for r in origin['routes']}
+    km = {r[0]: r[2] for r in origin['routes']}
+
+    def place_of(f):
+        airport = f.get('destination_airport')
+        city = f.get('destination')
+        # Their code first (ALY is also its own airport), then ours.
+        return (by_airport.get(airport) or by_place.get(city)
+                or by_airport.get(FROM_API.get(airport)) or by_place.get(FROM_API.get(city)))
+
+    best = {}
+    raw = 0
+    # Nonstop prices first. With none at all, prices with stops to the
+    # same places, so the airport isn't left without any.
+    for direct in (True, False):
+        for page in (1, 2):
+            data = fetch(code, tok, page, direct).get('data') or []
+            raw += len(data)
+            for f in data:
+                place = place_of(f)
+                price = f.get('price')
+                if not place or not isinstance(price, (int, float)) or not plausible(price, km.get(place, 0)):
+                    continue
+                leaves = iso_day(f.get('departure_at'))
+                if leaves and leaves <= today.isoformat():
+                    continue  # leaving today: gone before most people see it
+                if place not in best or price < best[place][0]:
+                    airline = f.get('airline') or ''
+                    stops = f.get('transfers') if isinstance(f.get('transfers'), int) else (0 if direct else 1)
+                    best[place] = [round(price), name_for(airline, carriers, tp_names),
+                                   nice_date(f.get('departure_at', '')), stops, today.isoformat()]
+            if len(data) < 1000:
+                break
+        if best:
+            break
+    # The cheapest real round trip to each place, nonstop where there is
+    # one, with both dates, so the booking link can open those dates.
+    # Then round trips with stops for the places that had no nonstop one,
+    # so as many places as possible get a real return price (Thomas:
+    # always show return prices, 2026-12-10).
+    trips = {}
+    for direct in (True, False):
+        for page in (1, 2):
+            data = fetch(code, tok, page, direct, one_way=False).get('data') or []
+            for f in data:
+                place = place_of(f)
+                price = f.get('price')
+                out_day, back_day = iso_day(f.get('departure_at')), iso_day(f.get('return_at'))
+                if (not place or not out_day or not back_day or back_day < out_day
+                        or not isinstance(price, (int, float))
+                        or not plausible(price / 2, km.get(place, 0))):
+                    continue
+                if not direct and place in trips and trips[place][4] == 0:
+                    continue  # a nonstop round trip wins, even if dearer
+                if place not in trips or price < trips[place][0]:
+                    airline = f.get('airline') or ''
+                    stops = f.get('transfers') if isinstance(f.get('transfers'), int) else (0 if direct else 1)
+                    trips[place] = [round(price), name_for(airline, carriers, tp_names),
+                                    out_day, back_day, stops, today.isoformat()]
+            if len(data) < 1000:
+                break
+    # Prices for exact dates, so a picked weekend shows its own price.
+    exact = dated_trips(code, tok, place_of, km, carriers, tp_names, today)
+    trips = best_returns(trips, exact, today, lambda c: name_for(c, carriers, tp_names))
+    return best, trips, exact, raw
+
+
 def main():
     if not os.environ.get('FARES_NO_RATES'):
         update_rates()
@@ -360,93 +459,42 @@ def main():
     out = {}
     returns = {}
     dated = {}
-    for code, origin in routes['origins'].items():
-        # Airport code -> place id, for the places this airport flies to nonstop.
-        by_airport = {r[4]: r[0] for r in origin['routes']}
-        by_place = {r[0].upper(): r[0] for r in origin['routes']}
-        km = {r[0]: r[2] for r in origin['routes']}
+    stop = time.monotonic() + MAX_MINUTES * 60
 
-        def place_of(f):
-            airport = f.get('destination_airport')
-            city = f.get('destination')
-            # Their code first (ALY is also its own airport), then ours.
-            return (by_airport.get(airport) or by_place.get(city)
-                    or by_airport.get(FROM_API.get(airport)) or by_place.get(FROM_API.get(city)))
+    def ask(item):
+        if time.monotonic() > stop:
+            return None
+        return fetch_airport(*item, tok, carriers, tp_names, today)
 
-        best = {}
-        raw = 0
-        # Nonstop prices first. With none at all, prices with stops to the
-        # same places, so the airport isn't left without any.
-        for direct in (True, False):
-            for page in (1, 2):
-                data = fetch(code, tok, page, direct).get('data') or []
-                raw += len(data)
-                for f in data:
-                    place = place_of(f)
-                    price = f.get('price')
-                    if not place or not isinstance(price, (int, float)) or not plausible(price, km.get(place, 0)):
-                        continue
-                    leaves = iso_day(f.get('departure_at'))
-                    if leaves and leaves <= today.isoformat():
-                        continue  # leaving today: gone before most people see it
-                    if place not in best or price < best[place][0]:
-                        airline = f.get('airline') or ''
-                        stops = f.get('transfers') if isinstance(f.get('transfers'), int) else (0 if direct else 1)
-                        best[place] = [round(price), name_for(airline, carriers, tp_names),
-                                       nice_date(f.get('departure_at', '')), stops, today.isoformat()]
-                if len(data) < 1000:
-                    break
-                time.sleep(0.4)
+    late = 0
+    pool = concurrent.futures.ThreadPoolExecutor(WORKERS)
+    try:
+        # map gives the answers in the order of the airports.
+        for (code, origin), answer in zip(routes['origins'].items(), pool.map(ask, routes['origins'].items())):
+            best, trips, exact, raw = answer or ({}, {}, {}, 0)
             if best:
-                break
-            time.sleep(0.4)
-        if best:
-            out[code] = dict(sorted(best.items()))
-        # The cheapest real round trip to each place, nonstop where there is
-        # one, with both dates, so the booking link can open those dates.
-        # Then round trips with stops for the places that had no nonstop one,
-        # so as many places as possible get a real return price (Thomas:
-        # always show return prices, 2026-12-10).
-        trips = {}
-        for direct in (True, False):
-            for page in (1, 2):
-                data = fetch(code, tok, page, direct, one_way=False).get('data') or []
-                for f in data:
-                    place = place_of(f)
-                    price = f.get('price')
-                    out_day, back_day = iso_day(f.get('departure_at')), iso_day(f.get('return_at'))
-                    if (not place or not out_day or not back_day or back_day < out_day
-                            or not isinstance(price, (int, float))
-                            or not plausible(price / 2, km.get(place, 0))):
-                        continue
-                    if not direct and place in trips and trips[place][4] == 0:
-                        continue  # a nonstop round trip wins, even if dearer
-                    if place not in trips or price < trips[place][0]:
-                        airline = f.get('airline') or ''
-                        stops = f.get('transfers') if isinstance(f.get('transfers'), int) else (0 if direct else 1)
-                        trips[place] = [round(price), name_for(airline, carriers, tp_names),
-                                        out_day, back_day, stops, today.isoformat()]
-                if len(data) < 1000:
-                    break
-                time.sleep(0.4)
-            time.sleep(0.4)
-        # Prices for exact dates, so a picked weekend shows its own price.
-        exact = dated_trips(code, tok, place_of, km, carriers, tp_names, today)
-        trips = best_returns(trips, exact, today, lambda c: name_for(c, carriers, tp_names))
-        if trips:
-            returns[code] = dict(sorted(trips.items()))
-        if exact:
-            dated[code] = exact
-        elif old_dated.get(code):
-            # None today (the fares site having a bad moment): keep the last
-            # ones whose flights haven't left.
-            kept_dated = {p: [t for t in v if isinstance(t, list) and len(t) > 1 and str(t[1]) > today.isoformat()]
-                          for p, v in old_dated[code].items() if isinstance(v, list)}
-            dated[code] = {p: v for p, v in kept_dated.items() if v}
-        stops_note = ' with stops' if best and all(v[3] for v in best.values()) else ''
-        print(f'{code}: {len(best)} of {len(origin["routes"])} routes priced{stops_note}, '
-              f'{len(trips)} round trips ({raw} prices from the API)')
-        time.sleep(0.4)
+                out[code] = dict(sorted(best.items()))
+            if trips:
+                returns[code] = dict(sorted(trips.items()))
+            if exact:
+                dated[code] = exact
+            elif old_dated.get(code):
+                # None today (the fares site having a bad moment): keep the last
+                # ones whose flights haven't left.
+                kept_dated = {p: [t for t in v if isinstance(t, list) and len(t) > 1 and str(t[1]) > today.isoformat()]
+                              for p, v in old_dated[code].items() if isinstance(v, list)}
+                dated[code] = {p: v for p, v in kept_dated.items() if v}
+            if answer is None:
+                late += 1
+                continue
+            stops_note = ' with stops' if best and all(v[3] for v in best.values()) else ''
+            print(f'{code}: {len(best)} of {len(origin["routes"])} routes priced{stops_note}, '
+                  f'{len(trips)} round trips ({raw} prices from the API)', flush=True)
+    finally:
+        # The token refused, say: don't ask about the other airports.
+        pool.shutdown(cancel_futures=True)
+    if late:
+        print(f'{late} airports not asked about after {MAX_MINUTES} minutes: they keep their last prices', file=sys.stderr)
     fresh = sum(len(v) for v in out.values())
     fresh_airports = len(out)
     kept = keep_old(out, old, old_checked, routes, today)
