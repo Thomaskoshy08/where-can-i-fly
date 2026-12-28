@@ -89,7 +89,12 @@ EVENT = re.compile(
 
 
 def get(url, params, tries=5):
-    params = {**params, 'format': 'json', 'formatversion': '2', 'maxlag': '5'}
+    params = {**params, 'format': 'json', 'formatversion': '2'}
+    # Steps aside while Wikipedia's databases are behind. Not for Wikidata: its
+    # lag also counts its search service, which only edits add to, and it was
+    # "too busy" for hours on two Sundays running. We only read about 50 pages.
+    if url != WIKIDATA:
+        params['maxlag'] = '5'
     req = urllib.request.Request(url + '?' + urllib.parse.urlencode(params), headers={'User-Agent': AGENT})
     for i in range(tries):
         try:
