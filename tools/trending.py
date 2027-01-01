@@ -80,7 +80,7 @@ SKIP = re.compile(
 # whole title, so "Hiroshima Peace Memorial Museum" and "War Remnants Museum" stay.
 EVENT = re.compile(
     r'^(19|20)\d\d\b|'
-    r'^(battle|siege|raid|murder|killing|death|assassination|attack|bombing|sinking|lynching) (of|at|on)\b|'
+    r'^((first|second|third) )?(battle|siege|raid|murder|killing|death|assassination|attack|bombing|sinking|lynching) (of|at|on)\b|'
     r'\b(murders?|killings?|shootings?|bombings?|massacres?|attacks?|stabbings?|assassination|lynchings?|'
     r'kidnapping|hijacking|disaster|collapse|explosion|crash|(?-i:fire)|flood|earthquake|spill|incident|accident|'
     r'riots?|protests?|raid)$',
@@ -88,8 +88,21 @@ EVENT = re.compile(
 )
 
 
+# Page titles about an organisation, an area or a site nobody visits for fun.
+NOT_A_SIGHT = re.compile(
+    r'\b(metropolitan area|county|association|fellowship|park service|slave market|nuclear .*station|'
+    r'power (plant|station))$',
+    re.I,
+)
+
+
 def get(url, params, tries=5):
-    params = {**params, 'format': 'json', 'formatversion': '2', 'maxlag': '5'}
+    params = {**params, 'format': 'json', 'formatversion': '2'}
+    # Steps aside while Wikipedia's databases are behind. Not for Wikidata: its
+    # lag also counts its search service, which only edits add to, and it was
+    # "too busy" for hours on two Sundays running. We only read about 50 pages.
+    if url != WIKIDATA:
+        params['maxlag'] = '5'
     req = urllib.request.Request(url + '?' + urllib.parse.urlencode(params), headers={'User-Agent': AGENT})
     for i in range(tries):
         try:
@@ -187,12 +200,14 @@ def candidates(place, at):
         'ggslimit': '500', 'ggsnamespace': '0', 'prop': 'description|pageprops',
         'ppprop': 'wikibase_item|disambiguation',
     })
-    city = place['name'].lower()
+    city = plain(place['name'])
     sights = {}
     for t, page in near.items():
         desc = page.get('description', '')
         qid = page.get('pageprops', {}).get('wikibase_item')
-        if not desc or not qid or t.lower() == city or EVENT.search(t) or SKIP.search(desc) or not KEEP.search(desc + ' ' + t):
+        if not desc or not qid or plain(label(t)) == city or EVENT.search(t) or NOT_A_SIGHT.search(label(t)):
+            continue
+        if SKIP.search(desc) or not KEEP.search(desc + ' ' + t):
             continue
         sights[t] = (desc, qid)
     titles = list(sights)
