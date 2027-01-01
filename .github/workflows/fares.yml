@@ -19,26 +19,35 @@
 name: Fares 8 times a day
 
 on:
+  # Each update starts the next one itself (the job "next" below), 2h20
+  # after it finishes. The schedule only gets that going again if it ever
+  # stops: GitHub leaves out most scheduled runs (asked for every hour, it
+  # started 3 in the first 22 hours). Any run finding fares under 110 minutes
+  # old skips, so there is never more than one chain of updates.
   schedule:
-    # Every hour, but it only fetches when the last fares are nearly 2 hours
-    # old, which makes about 8 updates a day (a run takes about half an hour).
-    # GitHub starts scheduled jobs late and leaves some out: asked for every
-    # 3 hours, it ran 4 times in the first day.
     - cron: '23 * * * *'
   workflow_dispatch:
+    inputs:
+      chained:
+        description: 'Started by the last update: skip if the fares are recent'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   actions: write
 
-concurrency:
-  group: fares
-  cancel-in-progress: false
-
 jobs:
   fares:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # On this job, not the workflow, so that waiting for the next update
+    # doesn't hold up a run started by hand.
+    concurrency:
+      group: fares
+      cancel-in-progress: false
+    outputs:
+      run: ${{ steps.due.outputs.run }}
     steps:
       - uses: actions/checkout@v4
 
@@ -48,6 +57,8 @@ jobs:
 
       - name: Skip if the last fares are recent
         id: due
+        env:
+          CHAINED: ${{ inputs.chained }}
         run: |
           # Also the start for this run, so a route with no price this time
           # keeps its last one.
@@ -57,7 +68,7 @@ jobs:
           then = datetime.datetime.fromisoformat(json.load(open('data/fares.json'))['updated'].replace('Z', '+00:00'))
           print(int((datetime.datetime.now(datetime.timezone.utc) - then).total_seconds() / 60))")
           echo "The last fares are $age minutes old."
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$age" -lt 110 ]; then
+          if { [ "$GITHUB_EVENT_NAME" = schedule ] || [ "$CHAINED" = true ]; } && [ "$age" -lt 110 ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -107,3 +118,20 @@ jobs:
         run: |
           cat fare_alert.txt
           exit 1
+
+  # Starts the next update, also after one that failed. The waiting is done by
+  # the environment "fares-wait" (Settings > Environments), whose wait timer is
+  # 140 minutes; no machine runs meanwhile. Without that timer the next run
+  # starts at once, finds fresh fares and skips, and the chain ends there: the
+  # schedule is then all that starts updates.
+  next:
+    needs: fares
+    if: always() && needs.fares.outputs.run == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: fares-wait
+    steps:
+      - name: Start the next update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run fares.yml --repo "$GITHUB_REPOSITORY" --ref main -f chained=true
