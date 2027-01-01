@@ -80,9 +80,9 @@ SKIP = re.compile(
 # whole title, so "Hiroshima Peace Memorial Museum" and "War Remnants Museum" stay.
 EVENT = re.compile(
     r'^(19|20)\d\d\b|'
-    r'^((first|second|third) )?(battle|siege|raid|murder|killing|death|assassination|attack|bombing|sinking|lynching) (of|at|on)\b|'
+    r'^((first|second|third) )?(battle|siege|raid|murder|killing|death|assassination|attack|bombing|sinking|lynching|demolition) (of|at|on)\b|'
     r'\b(murders?|killings?|shootings?|bombings?|massacres?|attacks?|stabbings?|assassination|lynchings?|'
-    r'kidnapping|hijacking|disaster|collapse|explosion|crash|(?-i:fire)|flood|earthquake|spill|incident|accident|'
+    r'kidnapping|hijacking|disaster|collapse|explosion|crash|(?-i:fire)|flood|earthquake|spill|incident|accident|arson|'
     r'riots?|protests?|raid)$',
     re.I,
 )
@@ -90,7 +90,7 @@ EVENT = re.compile(
 
 # Page titles about an organisation, an area or a site nobody visits for fun.
 NOT_A_SIGHT = re.compile(
-    r'\b(metropolitan area|county|association|fellowship|park service|slave market|nuclear .*station|'
+    r'\b(metropolitan area|county|association|fellowship|park service|slave market|school|nuclear .*station|'
     r'power (plant|station))$',
     re.I,
 )
